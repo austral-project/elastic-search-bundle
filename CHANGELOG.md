@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **BREAKING** Every PHP file is in strict mode (`declare(strict_types=1)`): a scalar of the wrong type given to a method of the bundle (an `int` for a `string`, a numeric string for an `int`…) throws a `TypeError` instead of being converted
 - Sources moved to `src/` (PSR-4 `Austral\ElasticSearchBundle\` → `src/`).
 - **BREAKING** Requires PHP 8.4, Symfony 7.4, Doctrine ORM 3, `austral/contracts` and `elasticsearch/elasticsearch` `^8.19 || ^9.1` (it was `^7.17`). Use the client of the same major version as the Elasticsearch server (8 or 9).
 - `symfony/http-client` and `nyholm/psr7` are required: since version 8, the Elasticsearch client sends its requests through a PSR-18 HTTP client and builds them with PSR-17 factories. Client 8 does not install them.
