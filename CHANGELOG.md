@@ -31,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **BREAKING** The XML namespace of the bundle configuration is `https://austral.dev/schema/dic/austral_elastic_search` (it was `https://austral.app/schema/dic/austral_elastic_search`).
 - `indices()->exists()` returns a response object with client 8+: the index is checked with its status code before it is dropped or created.
 - `ElasticSearch::deleteObject()` finds the translations with `TranslateMasterInterface` (contracts) instead of the mapping of entity-translate-bundle.
+- Structure recommended by Symfony: `config/` at the root of the package (`AustralElasticSearchBundle::getPath()`).
 
 ### Fixed
 

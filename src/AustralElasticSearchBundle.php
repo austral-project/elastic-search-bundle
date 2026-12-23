@@ -19,6 +19,8 @@ use Symfony\Component\HttpKernel\Bundle\Bundle;
 /**
  * Austral ElasticSearch Bundle.
  *
+ * Its resources follow the structure recommended by Symfony, at the root of the package: config/.
+ *
  * @author Matthieu Beurel <matthieu@austral.dev>
  */
 class AustralElasticSearchBundle extends Bundle
@@ -29,5 +31,14 @@ class AustralElasticSearchBundle extends Bundle
   public function build(ContainerBuilder $container): void
   {
     parent::build($container);
+  }
+
+  /**
+   * {@inheritDoc}
+   */
+  public function getPath(): string
+  {
+    // Modern structure: config/ is at the root of the bundle
+    return \dirname(__DIR__);
   }
 }

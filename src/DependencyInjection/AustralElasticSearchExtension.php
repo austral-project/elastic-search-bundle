@@ -42,7 +42,7 @@ class AustralElasticSearchExtension extends Extension
 
     $container->setParameter('austral_elastic_search', $config);
 
-    $loader = new YamlFileLoader($container, new FileLocator(__DIR__.'/../Resources/config'));
+    $loader = new YamlFileLoader($container, new FileLocator(\dirname(__DIR__, 2).'/config'));
     $loader->load('services.yaml');
     $loader->load('command.yaml');
   }
