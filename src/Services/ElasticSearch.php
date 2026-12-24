@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Austral\ElasticSearchBundle\Services;
 
 use Austral\Contracts\Entity\EntityInterface;
+use Austral\Contracts\Translate\TranslateChildInterface;
 use Austral\Contracts\Translate\TranslateMasterInterface;
 use Austral\ElasticSearchBundle\Attribute\ElasticSearchField;
 use Austral\ElasticSearchBundle\Configuration\ElasticSearchConfiguration;
@@ -29,9 +30,11 @@ use Austral\EntityBundle\EntityManager\EntityManager;
 use Austral\EntityBundle\Mapping\Mapping;
 use Austral\ToolsBundle\AustralTools;
 use Austral\ToolsBundle\Traits\IoTrait;
+use Doctrine\ORM\PersistentCollection;
 use Doctrine\ORM\QueryBuilder;
 use Elastic\Elasticsearch\Client;
 use Elastic\Elasticsearch\ClientBuilder;
+use Elastic\Elasticsearch\Exception\ClientResponseException;
 use Elastic\Elasticsearch\Response\Elasticsearch as ElasticsearchResponse;
 use Monolog\Handler\StreamHandler;
 use Monolog\Level;
@@ -174,6 +177,12 @@ class ElasticSearch
             ],
           ],
         ],
+        // The default analyzer drops the words of less than 3 letters: "fr" would never be found
+        'mappings' => [
+          'properties' => [
+            ElasticSearchField::NAME_LANGUAGE => ['type' => 'keyword'],
+          ],
+        ],
       ];
       $elasticSearchEvent = new ElasticSearchEvent($this->elasticSearchConfiguration->get('index_name'), $elasticSearchParameters);
       $this->eventDispatcher->dispatch($elasticSearchEvent, ElasticSearchEvent::EVENT_CREATE_INDEX);
@@ -235,7 +244,8 @@ class ElasticSearch
         });
 
         $offset = 0;
-        while ($offset != $countObject)
+        $nbObjects = 0;
+        while (true)
         {
           $eventQuery = new ElasticSearchSelectObjectsEvent($entityMapping->entityClass);
           $elasticSearchParametersToObject = $this->elasticSearchParameters();
@@ -246,22 +256,20 @@ class ElasticSearch
             $queryBuilder->setMaxResults(1000)
               ->setFirstResult($offset);
           });
-          $offset += count($objects);
-          $this->viewMessage("Elastic Search - Objects {$offset} / {$countObject}");
+          if (!$objects)
+          {
+            break;
+          }
+          $offset += 1000;
+          $nbObjects += count($objects);
+          $this->viewMessage("Elastic Search - Objects {$nbObjects} / {$countObject}");
 
           $eventQuery->setObjects($objects);
           $eventDispatcher->dispatch($eventQuery, ElasticSearchSelectObjectsEvent::EVENT_OBJECTS);
 
-          /** @var ObjectToHydrate $objectToHydrate */
-          foreach ($eventQuery->getObjectsToHydrate() as $objectToHydrate)
+          foreach ($this->splitByLanguage($eventQuery->getObjectsToHydrate()) as $objectToHydrate)
           {
-            $this->hydrateObject(
-              $elasticSearchParametersToObject,
-              $elasticSearchMapping,
-              $objectToHydrate->getObject(),
-              $objectToHydrate->getElasticSearchId(),
-              $objectToHydrate->getValuesParameters()
-            );
+            $this->hydrateObjectToHydrate($elasticSearchParametersToObject, $elasticSearchMapping, $objectToHydrate);
           }
           $this->hydratePush($elasticSearchParametersToObject);
         }
@@ -272,11 +280,113 @@ class ElasticSearch
   }
 
   /**
+   * Id of the document of an object, or of one of its languages.
+   *
+   * @param EntityInterface<object> $object
+   * @param string|null             $language
+   *
+   * @return string
+   */
+  private function documentId(EntityInterface $object, ?string $language = null): string
+  {
+    $documentId = sprintf('%s_%s', $object->getSluggerClassname(), $object->getId());
+
+    return null !== $language ? "{$documentId}_{$language}" : $documentId;
+  }
+
+  /**
+   * A translated object has one document by language. An object whose id or language is chosen by a listener is kept
+   * as it is.
+   *
+   * @param array<array-key, ObjectToHydrate> $objectsToHydrate
+   *
+   * @return list<ObjectToHydrate>
+   */
+  private function splitByLanguage(array $objectsToHydrate): array
+  {
+    $objectsByLanguage = [];
+    foreach ($objectsToHydrate as $objectToHydrate)
+    {
+      $object = $objectToHydrate->getObject();
+      if (!$object instanceof TranslateMasterInterface || null !== $objectToHydrate->getLanguage() || $objectToHydrate->getElasticSearchId() !== $this->documentId($object))
+      {
+        $objectsByLanguage[] = $objectToHydrate;
+        continue;
+      }
+      foreach ($object->getTranslates() as $translate)
+      {
+        if ($language = $translate->getLanguage())
+        {
+          $clone = clone $objectToHydrate;
+          $objectsByLanguage[] = $clone->setElasticSearchId($this->documentId($object, $language))->setLanguage($language);
+        }
+      }
+    }
+
+    return $objectsByLanguage;
+  }
+
+  /**
+   * The values of a translated object are read in the language of the document, then its current language (or its current
+   * translation, when it has no current language) is restored.
+   *
+   * @param array<string, mixed> $elasticSearchParameters
+   * @param ElasticSearchMapping $elasticSearchMapping
+   * @param ObjectToHydrate      $objectToHydrate
+   *
+   * @return void
+   *
+   * @throws \Exception
+   */
+  private function hydrateObjectToHydrate(array &$elasticSearchParameters, ElasticSearchMapping $elasticSearchMapping, ObjectToHydrate $objectToHydrate): void
+  {
+    $object = $objectToHydrate->getObject();
+    $language = $objectToHydrate->getLanguage();
+    $translateMaster = null !== $language && $object instanceof TranslateMasterInterface ? $object : null;
+    $languageBefore = $translateMaster?->getLanguageCurrent();
+    // Without current language, the current translation is lost by setCurrentLanguage(). A translation which is not one
+    // of the entity is a temporary copy: it is not kept
+    $translateBefore = null === $languageBefore ? $translateMaster?->getTranslateCurrent() : null;
+    if (null !== $translateBefore && !$translateMaster->getTranslates()->contains($translateBefore))
+    {
+      $translateBefore = null;
+    }
+    try
+    {
+      $translateMaster?->setCurrentLanguage($language);
+      $this->hydrateObject(
+        $elasticSearchParameters,
+        $elasticSearchMapping,
+        $object,
+        $objectToHydrate->getElasticSearchId(),
+        $objectToHydrate->getValuesParameters(),
+        $language
+      );
+    }
+    finally
+    {
+      $translateMaster?->setCurrentLanguage($languageBefore);
+      if (null !== $translateMaster && null !== $translateBefore && method_exists($translateMaster, 'setTranslateCurrent'))
+      {
+        $translates = $translateMaster->getTranslates();
+        $isDirty = !$translates instanceof PersistentCollection || $translates->isDirty();
+        $translateMaster->setTranslateCurrent($translateBefore);
+        // The translation is put back in the collection at the same place: this is not a change to save
+        if (!$isDirty)
+        {
+          $translates->setDirty(false);
+        }
+      }
+    }
+  }
+
+  /**
    * @param array<string, mixed>    $elasticSearchParameters
    * @param ElasticSearchMapping    $elasticSearchMapping
    * @param EntityInterface<object> $object
    * @param string                  $elasticSearchObjectId
    * @param array<string|mixed>     $valuesParameters
+   * @param string|null             $language                Language of the document, unless the entity gives its own
    *
    * @return $this
    *
@@ -287,14 +397,21 @@ class ElasticSearch
     ElasticSearchMapping $elasticSearchMapping,
     EntityInterface $object,
     string $elasticSearchObjectId,
-    array $valuesParameters = []
+    array $valuesParameters = [],
+    ?string $language = null
   ): ElasticSearch {
+    if (null !== $language)
+    {
+      $valuesParameters[ElasticSearchField::NAME_LANGUAGE] = $language;
+    }
     if (method_exists($object, 'getElasticSearchValues'))
     {
       $elasticSearchValues = $object->getElasticSearchValues();
       if ($elasticSearchValues instanceof DataHydrate)
       {
-        $valuesParameters = array_merge($valuesParameters, $elasticSearchValues->toArray());
+        // A null value does not replace a value already given
+        $dataHydrateValues = $elasticSearchValues->toArray();
+        $valuesParameters = array_merge($valuesParameters, array_filter($dataHydrateValues, static fn (mixed $value): bool => null !== $value)) + $dataHydrateValues;
       }
     }
 
@@ -310,6 +427,10 @@ class ElasticSearch
         $indexType = $fieldAttribute->value ?? $indexType;
       }
       $valuesParameters[$fieldAttribute->name] = $fieldAttribute->value ?? $elasticSearchMapping->getObjectValue($object, $fieldAttribute->keyname);
+    }
+    if (null !== $language)
+    {
+      $valuesParameters[ElasticSearchField::NAME_LANGUAGE] ??= $language;
     }
 
     $valuesParameters[Result::OBJECT_NAME] = $elasticSearchMapping->getName();
@@ -356,16 +477,9 @@ class ElasticSearch
     $eventQuery->setObjects([$object]);
     $this->eventDispatcher->dispatch($eventQuery, ElasticSearchSelectObjectsEvent::EVENT_OBJECTS);
 
-    /** @var ObjectToHydrate $objectToHydrate */
-    foreach ($eventQuery->getObjectsToHydrate() as $objectToHydrate)
+    foreach ($this->splitByLanguage($eventQuery->getObjectsToHydrate()) as $objectToHydrate)
     {
-      $this->hydrateObject(
-        $elasticSearchParameters,
-        $elasticSearchMapping,
-        $objectToHydrate->getObject(),
-        $objectToHydrate->getElasticSearchId(),
-        $objectToHydrate->getValuesParameters()
-      );
+      $this->hydrateObjectToHydrate($elasticSearchParameters, $elasticSearchMapping, $objectToHydrate);
     }
     $this->hydratePush($elasticSearchParameters);
 
@@ -382,7 +496,7 @@ class ElasticSearch
     $response = null;
     try
     {
-      if (count($elasticSearchParameters) > 0)
+      if (!empty($elasticSearchParameters['body']))
       {
         $response = $this->getClient()->bulk($elasticSearchParameters);
         if ($response['errors'])
@@ -436,45 +550,89 @@ class ElasticSearch
       return $this;
     }
 
-    $elasticSearchParameters = [];
+    $documentIds = [];
     if ($object instanceof TranslateMasterInterface)
     {
       foreach ($object->getTranslates() as $translate)
       {
-        $elasticSearchParameters[] = [
-          'index' => $this->elasticSearchConfiguration->get('index_name'),
-          'id' => sprintf('%s_%s_%s', $object->getSluggerClassname(), $object->getId(), $translate->getLanguage()),
-        ];
+        if ($language = $translate->getLanguage())
+        {
+          $documentIds[] = $this->documentId($object, $language);
+        }
       }
     }
     else
     {
-      $elasticSearchParameters[] = [
-        'index' => $this->elasticSearchConfiguration->get('index_name'),
-        'id' => sprintf('%s_%s', $object->getSluggerClassname(), $object->getId()),
-      ];
+      $documentIds[] = $this->documentId($object);
     }
 
-    $nbItemsDeleted = 0;
-    $nbItems = count($elasticSearchParameters);
-    try
+    return $this->deleteDocuments($documentIds);
+  }
+
+  /**
+   * Deletes the document of the language of a translation, the documents of the other languages are kept.
+   *
+   * @param TranslateChildInterface<object> $translate
+   *
+   * @return ElasticSearch
+   */
+  public function deleteTranslate(TranslateChildInterface $translate): ElasticSearch
+  {
+    $object = $translate->getMaster();
+    $elasticSearchMapping = $this->mapping->getEntityMapping($object->getClassnameForMapping())?->getEntityClassMapping(ElasticSearchMapping::class);
+    if (!$elasticSearchMapping instanceof ElasticSearchMapping || !$language = $translate->getLanguage())
     {
-      foreach ($elasticSearchParameters as $parametersIndex)
+      return $this;
+    }
+
+    return $this->deleteDocuments([$this->documentId($object, $language)]);
+  }
+
+  /**
+   * An error on a document does not stop the deletion of the others. A document already absent is not an error.
+   *
+   * @param list<string> $documentIds
+   *
+   * @return ElasticSearch
+   */
+  private function deleteDocuments(array $documentIds): ElasticSearch
+  {
+    $nbItemsDeleted = 0;
+    $nbItems = count($documentIds);
+    $hasError = false;
+    foreach ($documentIds as $documentId)
+    {
+      try
       {
-        $this->getClient()->delete($parametersIndex);
+        $this->getClient()->delete([
+          'index' => $this->elasticSearchConfiguration->get('index_name'),
+          'id' => $documentId,
+        ]);
         ++$nbItemsDeleted;
       }
-      $this->viewMessage("Elastic Search - Delete success -> {$nbItemsDeleted}/{$nbItems} item(s) deleted");
+      catch (\Exception $e)
+      {
+        if ($e instanceof ClientResponseException && 404 === $e->getCode())
+        {
+          continue;
+        }
+        $hasError = true;
+        $this->viewMessage("Elastic Search - Delete error : {$e->getMessage()}", 'error');
+      }
     }
-    catch (\Exception $e)
+    if (!$hasError)
     {
-      $this->viewMessage("Elastic Search - Delete error : {$e->getMessage()}", 'error');
+      $this->viewMessage("Elastic Search - Delete success -> {$nbItemsDeleted}/{$nbItems} item(s) deleted");
     }
 
     return $this;
   }
 
   /**
+   * Searches the words typed by a visitor: all of them are required, and no character has a special meaning (a quote or
+   * a parenthesis alone is not an error). For the advanced syntax of Elasticsearch (operators, field names, phrases…),
+   * give your own query to searchByFiltres().
+   *
    * @param string                   $query
    * @param int                      $offset
    * @param int                      $limit
@@ -499,9 +657,11 @@ class ElasticSearch
     $filters = [
       'bool' => [
         'must' => [
-          'query_string' => [
-            'query' => "({$query})",
-            'default_operator' => 'AND',
+          'multi_match' => [
+            'query' => $query,
+            'fields' => ['*'],
+            'operator' => 'and',
+            'lenient' => true,
           ],
         ],
       ],
@@ -510,7 +670,7 @@ class ElasticSearch
     if ($language)
     {
       $filters['bool']['filter'] = [
-        'match' => [
+        'term' => [
           'language' => $language,
         ],
       ];
@@ -543,6 +703,8 @@ class ElasticSearch
     if (!array_key_exists('highlight', $body))
     {
       $body['highlight'] = [
+        // The text is escaped, not the tags below: the excerpts are displayed as raw HTML
+        'encoder' => 'html',
         'pre_tags' => ["<span class='highlight-search'><span class='value'>"],
         'post_tags' => ['</span></span>'],
         'fields' => [

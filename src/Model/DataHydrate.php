@@ -34,19 +34,19 @@ class DataHydrate
   protected string $objectId;
 
   /**
-   * @var string
+   * @var string|null
    */
-  protected string $language;
+  protected ?string $language = null;
 
   /**
-   * @var string
+   * @var string|null
    */
-  protected string $title;
+  protected ?string $title = null;
 
   /**
-   * @var string
+   * @var string|null
    */
-  protected string $refH1;
+  protected ?string $refH1 = null;
 
   /**
    * @var string|null
@@ -110,6 +110,7 @@ class DataHydrate
   {
     return [
       ElasticSearchField::NAME_TITLE => $this->title,
+      ElasticSearchField::NAME_REF_H1 => $this->refH1,
       ElasticSearchField::NAME_REF_TITLE => $this->refTitle,
       ElasticSearchField::NAME_REF_DESCRIPTION => $this->refDescription,
       ElasticSearchField::NAME_REF_URL => $this->refUrl,
@@ -161,19 +162,19 @@ class DataHydrate
   }
 
   /**
-   * @return string
+   * @return string|null
    */
-  public function getLanguage(): string
+  public function getLanguage(): ?string
   {
     return $this->language;
   }
 
   /**
-   * @param string $language
+   * @param string|null $language
    *
    * @return $this
    */
-  public function setLanguage(string $language): DataHydrate
+  public function setLanguage(?string $language): DataHydrate
   {
     $this->language = $language;
 
@@ -181,19 +182,19 @@ class DataHydrate
   }
 
   /**
-   * @return string
+   * @return string|null
    */
-  public function getTitle(): string
+  public function getTitle(): ?string
   {
     return $this->title;
   }
 
   /**
-   * @param string $title
+   * @param string|null $title
    *
    * @return $this
    */
-  public function setTitle(string $title): DataHydrate
+  public function setTitle(?string $title): DataHydrate
   {
     $this->title = $title;
 
@@ -201,19 +202,19 @@ class DataHydrate
   }
 
   /**
-   * @return string
+   * @return string|null
    */
-  public function getRefH1(): string
+  public function getRefH1(): ?string
   {
     return $this->refH1;
   }
 
   /**
-   * @param string $refH1
+   * @param string|null $refH1
    *
    * @return $this
    */
-  public function setRefH1(string $refH1): DataHydrate
+  public function setRefH1(?string $refH1): DataHydrate
   {
     $this->refH1 = $refH1;
 

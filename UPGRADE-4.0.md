@@ -41,6 +41,46 @@ Mapping types were removed in Elasticsearch 8: the bulk requests no longer send 
 php bin/console austral:elastic-search --drop --create --hydrate
 ```
 
+### Translated entities: one document by language
+
+A translated entity (`TranslateMasterInterface`) has one document by language: its id is `<slugger>_<id>_<language>`, its values are read in this language, and its `language` field is filled. In 3.1 it had a single document, in the current language, that was never deleted with the entity.
+
+Recreate the index, otherwise the old documents stay in it and the filter by language finds nothing:
+
+```bash
+php bin/console austral:elastic-search --drop --create --hydrate
+```
+
+`language` is now a `keyword` field: a `#[ElasticSearchField(name: 'language')]` must not have another `mappingType`.
+
+A listener of `ElasticSearchSelectObjectsEvent::EVENT_OBJECTS` that already creates one `ObjectToHydrate` by language keeps its documents if it changes their id. Remove it if it is no longer useful, or give the language with `ObjectToHydrate::setLanguage()`: the values are then read in this language.
+
+### Search: `searchByQuery()` takes plain words
+
+`searchByQuery()` uses `multi_match` instead of `query_string`. Any text typed by a visitor is accepted, and all the words are still required, but the syntax of `query_string` has no effect any more.
+
+> **Warning:** no error is thrown: `title:beach OR title:sea` is searched as plain words, and finds nothing or other results.
+
+Before:
+
+```php
+$results = $elasticSearch->searchByQuery('title:beach OR title:sea');
+```
+
+After:
+
+```php
+$results = $elasticSearch->searchByFiltres([
+  'query_string' => ['query' => 'title:beach OR title:sea', 'default_operator' => 'AND'],
+]);
+```
+
+### Results: escaped highlight, nullable values
+
+The default highlight (`Result::getHightLightByKey()`, `getHighlight()`) is encoded in HTML by Elasticsearch: display it with `|raw`, without escaping it again. The other values (`getTitle()`, `getContent()`…) are still the raw text: never use `|raw` on them. A `highlight` given in the `$body` argument must have its own `'encoder' => 'html'`.
+
+The getters of `Result` for the type, the score, the title, the content, the h1, the title and description of the page, the URL and the language return `?string`, as well as `getTitle()`, `getRefH1()` and `getLanguage()` of `DataHydrate`. A class that overrides one of their setters must accept `null`. A class that overrides `ElasticSearch::hydrateObject()` must add the `?string $language = null` argument.
+
 ### Annotations replaced by attributes
 
 The `@ElasticSearch` and `@ElasticSearchField` Doctrine annotations are replaced by PHP attributes, in the `Attribute` namespace. The `fieldAnnotations` argument is renamed `fieldAttributes`.

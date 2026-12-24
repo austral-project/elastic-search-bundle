@@ -14,6 +14,7 @@ Austral Elastic Search Bundle
 
 - PHP 8.4 or higher
 - Symfony 7.4
+- An Elasticsearch 8 or 9 server, with the PHP client of the same major version (`composer require elasticsearch/elasticsearch:^8.19` for a server 8)
 
 ## Installation
 
@@ -35,12 +36,59 @@ return [
 ```yaml
 # config/packages/austral_elastic_search.yaml
 austral_elastic_search:
-    # ...
+    enabled: true                  # default: false (the entities are not indexed when they are saved)
+    index_name: my-site            # one by website and by environment
+    hosts:
+        - '%env(ELASTICSEARCH_URL)%'
+    logger:
+        enabled: true              # every request, in var/log/elastic-search_<environment>.log
 ```
 
 ## Usage
 
-<!-- Minimal, concrete example. -->
+Choose the entities and their fields:
+
+```php
+use Austral\ElasticSearchBundle\Attribute\ElasticSearch;
+use Austral\ElasticSearchBundle\Attribute\ElasticSearchField;
+
+#[ElasticSearch(name: 'article')]
+class Article extends Entity
+{
+  #[ElasticSearchField(name: 'title')]
+  protected string $name = '';
+
+  #[ElasticSearchField(name: 'content')]
+  public function searchContent(): string
+  {
+    return strip_tags((string) $this->body);
+  }
+}
+```
+
+Create the index and fill it. It then follows each change of the entities:
+
+```bash
+php bin/console austral:elastic-search --drop --create --hydrate
+```
+
+Search the words typed by a visitor:
+
+```php
+$results = $elasticSearch->searchByQuery('beach', offset: 0, limit: 20, language: 'en');
+
+$results->getNbResults();
+foreach ($results->getSearchObjects() as $result)
+{
+  $result->getTitle();
+  $result->getObjectId();
+  $result->getHightLightByKey('title');   // escaped HTML, the words found in a <span>
+}
+```
+
+- A translated entity has one document by language. With `language`, an entity that is not translated is not found.
+- `searchByFiltres()` takes any query of Elasticsearch.
+- The search throws the exceptions of the client (server down, index absent): catch them in the application.
 
 ## Documentation
 

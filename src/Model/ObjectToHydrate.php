@@ -39,6 +39,13 @@ class ObjectToHydrate
   protected array $valuesParameters = [];
 
   /**
+   * Language of the document, null when no language is chosen.
+   *
+   * @var string|null
+   */
+  protected ?string $language = null;
+
+  /**
    * @param string                  $elasticSearchId
    * @param EntityInterface<object> $object
    *
@@ -141,6 +148,26 @@ class ObjectToHydrate
   public function setValuesParameters(array $valuesParameters): ObjectToHydrate
   {
     $this->valuesParameters = $valuesParameters;
+
+    return $this;
+  }
+
+  /**
+   * @return string|null
+   */
+  public function getLanguage(): ?string
+  {
+    return $this->language;
+  }
+
+  /**
+   * @param string|null $language
+   *
+   * @return ObjectToHydrate
+   */
+  public function setLanguage(?string $language): ObjectToHydrate
+  {
+    $this->language = $language;
 
     return $this;
   }

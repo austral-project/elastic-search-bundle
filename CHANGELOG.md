@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - PHP attributes `#[ElasticSearch]` and `#[ElasticSearchField]` (`Austral\ElasticSearchBundle\Attribute\…`), which replace the Doctrine annotations.
+- `ElasticSearch::deleteTranslate()`: deletes the document of one language of a translated entity.
+- `ObjectToHydrate::getLanguage()` and `setLanguage()`: the language in which the values of a translated entity are read.
 - `tests/DependencyInjection/ContainerTest.php`: compiles the container, creates every service, and checks the public aliases, the tags and the command.
 
 ### Changed
@@ -27,6 +29,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **BREAKING** `ElasticSearchMapping::addFieldAnnotation()` and `getFieldsAnnotations()` are renamed `addFieldAttribute()` and `getFieldsAttributes()`.
 - **BREAKING** `ElasticSearchSelectObjectsEvent::getQueryBuilder()` and `setQueryBuilder()` use `Doctrine\ORM\QueryBuilder` (they used `Austral\EntityBundle\ORM\AustralQueryBuilder`).
 - **BREAKING** The bulk requests no longer send `_type`: mapping types were removed in Elasticsearch 8. An `ElasticSearchField::INDEX_TYPE` field is indexed as a regular field.
+- **BREAKING** A translated entity has one document by language, `<slugger>_<id>_<language>`, with its values read in this language and the `language` field. It had a single document, `<slugger>_<id>`, in the current language. An entity without translation has no document. A listener of `ElasticSearchSelectObjectsEvent::EVENT_OBJECTS` that gives its own id or language is not changed. Recreate the index.
+- **BREAKING** `ElasticSearch::searchByQuery()` searches the words with `multi_match` instead of `query_string`: every text typed by a visitor is accepted, and the syntax of `query_string` (`OR`, `title:word`, `word*`, phrases between quotes) has no effect. Use `searchByFiltres()` for an advanced query.
+- **BREAKING** The default highlight of the results is encoded in HTML (`encoder: html`): the text of the entity is escaped, only the tags of the highlight are HTML. Do not escape it again in the template.
+- **BREAKING** The optional values of `Result` (type, score, title, content, h1, title and description of the page, URL, language) and of `DataHydrate` (title, h1, language) are nullable: their getters return `?string` and their setters accept `null`.
+- `ElasticSearch::createIndex()` declares `language` as a `keyword`.
+- **BREAKING** `ElasticSearch::hydrateObject()` (protected) has a last optional argument, `?string $language`.
 - **BREAKING** Services are defined explicitly (no autowiring, no autoconfiguration). In 3.1, `austral.elastic_search` and `austral.elastic_search.config` were the service ids and the class names were aliases. In 4.0, the class names are the service ids and are private; `austral.elastic_search` and `austral.elastic_search.config` are public aliases.
 - **BREAKING** The XML namespace of the bundle configuration is `https://austral.dev/schema/dic/austral_elastic_search` (it was `https://austral.app/schema/dic/austral_elastic_search`).
 - `indices()->exists()` returns a response object with client 8+: the index is checked with its status code before it is dropped or created.
@@ -35,6 +43,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The search works with Elasticsearch 8 and 9: a result without `_type`, which these versions no longer send, threw a `TypeError`. A result without title, highlight or another optional value no longer throws either.
+- The filter by language of `searchByQuery()` finds the languages of two letters: the default analyzer of the index dropped them, the filter never found anything.
+- A quote or a parenthesis alone, a `/`, a `!` or an empty text in `searchByQuery()` is no longer an error of Elasticsearch.
+- The documents of a translated entity are deleted with it: they were deleted with an id that they never had. Removing a translation only deletes the document of its language.
+- `ElasticSearch::deleteObject()`: a document already absent is not an error, and an error on a document no longer stops the deletion of the others.
+- `ElasticSearch::hydrate()` no longer runs forever when a listener makes the count and the selection of the entities different.
+- No empty bulk request is sent when a listener removes every object.
+- `DataHydrate::toArray()` gives `ref_h1`, and no longer fails when the title or the language is not set. A null value does not replace a value given by a listener.
 - `ElasticSearch::deleteObject()` no longer calls `indices()->create()` with the delete parameters before deleting (the call always failed silently).
 - `DoctrineListener` ignores the objects that are not Austral entities. They were passed to `createOrUpdateObject()` and `deleteObject()`, which only accept an `EntityInterface`: saving any other entity threw a `TypeError` when the bundle was enabled.
 

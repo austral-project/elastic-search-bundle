@@ -68,6 +68,8 @@ class DoctrineListener
   }
 
   /**
+   * A translation removed: only the document of its language is deleted.
+   *
    * @param PreRemoveEventArgs $args
    *
    * @throws \Exception
@@ -75,8 +77,15 @@ class DoctrineListener
    */
   public function preRemove(PreRemoveEventArgs $args): void
   {
-    if ($object = $this->entityToIndex($args->getObject()))
+    $removedObject = $args->getObject();
+    if ($object = $this->entityToIndex($removedObject))
     {
+      if ($removedObject instanceof TranslateChildInterface)
+      {
+        $this->elasticSearch->deleteTranslate($removedObject);
+
+        return;
+      }
       $this->elasticSearch->deleteObject($object);
     }
   }

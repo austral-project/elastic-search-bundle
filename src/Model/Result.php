@@ -47,9 +47,9 @@ class Result
   protected string $_index;
 
   /**
-   * @var string
+   * @var string|null
    */
-  protected string $_type;
+  protected ?string $_type = null;
 
   /**
    * @var string|null
@@ -62,9 +62,9 @@ class Result
   protected array $_source;
 
   /**
-   * @var string
+   * @var string|null
    */
-  protected string $title;
+  protected ?string $title = null;
 
   /**
    * @var string|null
@@ -149,7 +149,8 @@ class Result
   {
     $this->_index = AustralTools::valueByKey($values, '_index');
     $this->_type = AustralTools::valueByKey($values, '_type');
-    $this->_score = AustralTools::valueByKey($values, '_score');
+    $score = AustralTools::valueByKey($values, '_score');
+    $this->_score = null !== $score ? (string) $score : null;
     $this->_source = AustralTools::valueByKey($values, '_source');
 
     $this->title = AustralTools::valueByKey($this->_source, self::VALUE_TITLE);
@@ -167,7 +168,7 @@ class Result
     $this->language = AustralTools::valueByKey($this->_source, self::VALUE_LANGUAGE);
     $this->update = new \DateTime()->setTimestamp(AustralTools::valueByKey($this->_source, 'update'));
 
-    $hightLight = AustralTools::valueByKey($values, 'highlight');
+    $hightLight = AustralTools::valueByKey($values, 'highlight', []);
 
     $hightLightContenu = AustralTools::valueByKey($hightLight, self::VALUE_CONTENT);
     $this->highlight = [
@@ -223,19 +224,19 @@ class Result
   }
 
   /**
-   * @return string
+   * @return string|null
    */
-  public function getType(): string
+  public function getType(): ?string
   {
     return $this->_type;
   }
 
   /**
-   * @param string $type
+   * @param string|null $type
    *
    * @return $this
    */
-  public function setType(string $type): Result
+  public function setType(?string $type): Result
   {
     $this->_type = $type;
 
@@ -243,19 +244,19 @@ class Result
   }
 
   /**
-   * @return string
+   * @return string|null
    */
-  public function getScore(): string
+  public function getScore(): ?string
   {
     return $this->_score;
   }
 
   /**
-   * @param string $score
+   * @param string|null $score
    *
    * @return $this
    */
-  public function setScore(string $score): Result
+  public function setScore(?string $score): Result
   {
     $this->_score = $score;
 
@@ -283,19 +284,19 @@ class Result
   }
 
   /**
-   * @return string
+   * @return string|null
    */
-  public function getTitle(): string
+  public function getTitle(): ?string
   {
     return $this->title;
   }
 
   /**
-   * @param string $title
+   * @param string|null $title
    *
    * @return $this
    */
-  public function setTitle(string $title): Result
+  public function setTitle(?string $title): Result
   {
     $this->title = $title;
 
@@ -303,19 +304,19 @@ class Result
   }
 
   /**
-   * @return string
+   * @return string|null
    */
-  public function getContent(): string
+  public function getContent(): ?string
   {
     return $this->content;
   }
 
   /**
-   * @param string $content
+   * @param string|null $content
    *
    * @return Result
    */
-  public function setContent(string $content): Result
+  public function setContent(?string $content): Result
   {
     $this->content = $content;
 
@@ -343,19 +344,19 @@ class Result
   }
 
   /**
-   * @return string
+   * @return string|null
    */
-  public function getRefH1(): string
+  public function getRefH1(): ?string
   {
     return $this->refH1;
   }
 
   /**
-   * @param string $refH1
+   * @param string|null $refH1
    *
    * @return $this
    */
-  public function setRefH1(string $refH1): Result
+  public function setRefH1(?string $refH1): Result
   {
     $this->refH1 = $refH1;
 
@@ -363,19 +364,19 @@ class Result
   }
 
   /**
-   * @return string
+   * @return string|null
    */
-  public function getRefTitle(): string
+  public function getRefTitle(): ?string
   {
     return $this->refTitle;
   }
 
   /**
-   * @param string $refTitle
+   * @param string|null $refTitle
    *
    * @return $this
    */
-  public function setRefTitle(string $refTitle): Result
+  public function setRefTitle(?string $refTitle): Result
   {
     $this->refTitle = $refTitle;
 
@@ -383,19 +384,19 @@ class Result
   }
 
   /**
-   * @return string
+   * @return string|null
    */
-  public function getRefDescription(): string
+  public function getRefDescription(): ?string
   {
     return $this->refDescription;
   }
 
   /**
-   * @param string $refDescription
+   * @param string|null $refDescription
    *
    * @return Result
    */
-  public function setRefDescription(string $refDescription): Result
+  public function setRefDescription(?string $refDescription): Result
   {
     $this->refDescription = $refDescription;
 
@@ -403,19 +404,19 @@ class Result
   }
 
   /**
-   * @return string
+   * @return string|null
    */
-  public function getRefUrl(): string
+  public function getRefUrl(): ?string
   {
     return $this->refUrl;
   }
 
   /**
-   * @param string $refUrl
+   * @param string|null $refUrl
    *
    * @return $this
    */
-  public function setRefUrl(string $refUrl): Result
+  public function setRefUrl(?string $refUrl): Result
   {
     $this->refUrl = $refUrl;
 
@@ -463,19 +464,19 @@ class Result
   }
 
   /**
-   * @return string
+   * @return string|null
    */
-  public function getLanguage(): string
+  public function getLanguage(): ?string
   {
     return $this->language;
   }
 
   /**
-   * @param string $language
+   * @param string|null $language
    *
    * @return $this
    */
-  public function setLanguage(string $language): Result
+  public function setLanguage(?string $language): Result
   {
     $this->language = $language;
 
