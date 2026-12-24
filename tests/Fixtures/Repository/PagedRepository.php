@@ -37,6 +37,16 @@ final class PagedRepository extends EntityRepository
   public array $offsets = [];
 
   /**
+   * @var list<string> Order of each selection
+   */
+  public array $orders = [];
+
+  /**
+   * @var string|null Order of the count
+   */
+  public ?string $countOrder = null;
+
+  /**
    * PagedRepository constructor.
    *
    * @param EntityManagerInterface        $entityManager
@@ -58,10 +68,14 @@ final class PagedRepository extends EntityRepository
    */
   public function countAll(?callable $closure = null): int
   {
+    $queryBuilder = new AustralQueryBuilder($this->entityManager, $this->entityClass)
+      ->select('COUNT(DISTINCT(root.id))')
+      ->from($this->entityClass, 'root');
     if (null !== $closure)
     {
-      $closure(new AustralQueryBuilder($this->entityManager, $this->entityClass));
+      $closure($queryBuilder);
     }
+    $this->countOrder = implode(', ', $queryBuilder->getDQLPart('orderBy'));
 
     return $this->count;
   }
@@ -77,12 +91,15 @@ final class PagedRepository extends EntityRepository
     {
       throw new \LogicException('The selection never ends.');
     }
-    $queryBuilder = new AustralQueryBuilder($this->entityManager, $this->entityClass);
+    $queryBuilder = new AustralQueryBuilder($this->entityManager, $this->entityClass)
+      ->select($alias)
+      ->from($this->entityClass, $alias);
     if (null !== $closure)
     {
       $closure($queryBuilder);
     }
     $this->offsets[] = $queryBuilder->getFirstResult();
+    $this->orders[] = implode(', ', $queryBuilder->getDQLPart('orderBy'));
 
     return \array_slice($this->objects, (int) $queryBuilder->getFirstResult(), $queryBuilder->getMaxResults());
   }

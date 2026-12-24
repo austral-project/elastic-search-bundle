@@ -49,6 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The documents of a translated entity are deleted with it: they were deleted with an id that they never had. Removing a translation only deletes the document of its language.
 - `ElasticSearch::deleteObject()`: a document already absent is not an error, and an error on a document no longer stops the deletion of the others.
 - `ElasticSearch::hydrate()` no longer runs forever when a listener makes the count and the selection of the entities different.
+- `ElasticSearch::hydrate()` reads the pages of 1000 entities in the order of their id, after the order of a listener: without order, a database could skip or repeat entities from one page to another.
 - No empty bulk request is sent when a listener removes every object.
 - `DataHydrate::toArray()` gives `ref_h1`, and no longer fails when the title or the language is not set. A null value does not replace a value given by a listener.
 - `ElasticSearch::deleteObject()` no longer calls `indices()->create()` with the delete parameters before deleting (the call always failed silently).

@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Austral\ElasticSearchBundle\Tests\Services;
 
 use Austral\Contracts\Entity\EntityInterface;
+use Austral\ElasticSearchBundle\Event\ElasticSearchSelectObjectsEvent;
 use Austral\ElasticSearchBundle\Tests\Fixtures\ElasticSearch\TestElasticSearch;
 use Austral\ElasticSearchBundle\Tests\Fixtures\Entity\Article;
 use Austral\ElasticSearchBundle\Tests\Fixtures\Entity\Page;
@@ -68,6 +69,28 @@ final class ElasticSearchHydrateTest extends TestCase
     self::assertCount(1001, $this->elasticSearch->httpClient->documents());
     self::assertCount(2, $this->elasticSearch->httpClient->requests);
     self::assertSame([0, 1000, 2000], $this->repository->offsets);
+  }
+
+  /**
+   * Without order, a database can skip or repeat rows from one page to another. The order of a listener comes first.
+   */
+  public function testThePagesAreSortedById(): void
+  {
+    $this->createElasticSearch(Article::class, [new Article('1', 'One')], 1);
+    $this->elasticSearch->hydrate();
+    self::assertSame(['root.id ASC', 'root.id ASC'], $this->repository->orders);
+    self::assertSame('', $this->repository->countOrder);
+
+    $this->createElasticSearch(Article::class, [new Article('1', 'One')], 1);
+    $this->elasticSearch->dispatcher->addListener(ElasticSearchSelectObjectsEvent::EVENT_QUERY_BUILDER, static function (ElasticSearchSelectObjectsEvent $event): void {
+      if (!$event->getIsCount())
+      {
+        $event->getQueryBuilder()?->orderBy('root.title', 'DESC');
+      }
+    });
+    $this->elasticSearch->hydrate();
+    self::assertSame(['root.title DESC, root.id ASC', 'root.title DESC, root.id ASC'], $this->repository->orders);
+    self::assertSame('', $this->repository->countOrder);
   }
 
   public function testATranslatedObjectHasOneDocumentByLanguage(): void

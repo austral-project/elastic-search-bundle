@@ -253,7 +253,9 @@ class ElasticSearch
           $objects = $entityManager->getRepository($entityMapping->entityClass)->selectByClosure(function (QueryBuilder $queryBuilder) use ($eventQuery, $eventDispatcher, $offset): void {
             $eventQuery->setQueryBuilder($queryBuilder);
             $eventDispatcher->dispatch($eventQuery, ElasticSearchSelectObjectsEvent::EVENT_QUERY_BUILDER);
-            $queryBuilder->setMaxResults(1000)
+            // Without order, a database can skip or repeat rows from one page to another
+            $queryBuilder->addOrderBy("{$queryBuilder->getRootAliases()[0]}.id", 'ASC')
+              ->setMaxResults(1000)
               ->setFirstResult($offset);
           });
           if (!$objects)
