@@ -13,10 +13,11 @@ declare(strict_types=1);
 
 namespace Austral\ElasticSearchBundle\Command;
 
+use Austral\ElasticSearchBundle\Model\Result;
 use Austral\ElasticSearchBundle\Services\ElasticSearch;
-use Austral\ToolsBundle\AustralTools;
 use Austral\ToolsBundle\Command\Base\Command;
 use Austral\ToolsBundle\Command\Exception\CommandException;
+use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -47,7 +48,7 @@ class ElasticSearchCommand extends Command
         new InputOption('--drop', '-d', InputOption::VALUE_NONE, 'Drop Elastic Search index'),
         new InputOption('--create', '-c', InputOption::VALUE_NONE, 'Create Elastic Search index'),
         new InputOption('--hydrate', '', InputOption::VALUE_NONE, 'Hydrate Elastic Search index'),
-        new InputOption('--search', '', InputOption::VALUE_REQUIRED, 'Hydrate Elastic Search index'),
+        new InputOption('--search', '', InputOption::VALUE_REQUIRED, 'Search in the Elastic Search index and list the results'),
       ])
       ->setDescription($this->titleCommande)
       ->setHelp(
@@ -112,7 +113,9 @@ class ElasticSearchCommand extends Command
       if ($query = $input->getOption('search'))
       {
         $searchResult = $this->elasticSearch->searchByQuery($query);
-        AustralTools::dump($searchResult);
+        $rows = array_map(static fn (Result $result): array => [(string) $result->getScore(), $result->getObjectClassname(), (string) $result->getObjectId(), (string) $result->getLanguage(), (string) $result->getTitle()], $searchResult->getSearchObjects());
+        new Table($output)->setHeaders(['Score', 'Class', 'Id', 'Language', 'Title'])->setRows($rows)->render();
+        $output->writeln(\sprintf('%d result(s)', (int) $searchResult->getNbResults()));
       }
     }
     catch (\Exception $e)

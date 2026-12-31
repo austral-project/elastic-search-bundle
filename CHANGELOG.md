@@ -43,6 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- No debug output left: a failed hydration no longer dumps the response and the exception (the error message is still shown), and `--search` lists the results in a table (score, class, id, language, title) instead of dumping them.
 - The search works with Elasticsearch 8 and 9: a result without `_type`, which these versions no longer send, threw a `TypeError`. A result without title, highlight or another optional value no longer throws either.
 - The filter by language of `searchByQuery()` finds the languages of two letters: the default analyzer of the index dropped them, the filter never found anything.
 - A quote or a parenthesis alone, a `/`, a `!` or an empty text in `searchByQuery()` is no longer an error of Elasticsearch.

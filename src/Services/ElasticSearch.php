@@ -28,7 +28,6 @@ use Austral\ElasticSearchBundle\Model\Result;
 use Austral\ElasticSearchBundle\Model\Results;
 use Austral\EntityBundle\EntityManager\EntityManager;
 use Austral\EntityBundle\Mapping\Mapping;
-use Austral\ToolsBundle\AustralTools;
 use Austral\ToolsBundle\Traits\IoTrait;
 use Doctrine\ORM\PersistentCollection;
 use Doctrine\ORM\QueryBuilder;
@@ -529,7 +528,6 @@ class ElasticSearch
     }
     catch (\Exception $e)
     {
-      AustralTools::dump($response, $e);
       $this->viewMessage("Elastic Search - Hydrate error : {$e->getMessage()}", 'error');
     }
 
